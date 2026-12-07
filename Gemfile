@@ -6,12 +6,12 @@ ruby '3.3.10'
 gem 'rails', '~> 8.1.4'
 gem 'pg', '~> 1.7.0'
 gem 'puma'
-gem 'redis', '~> 6.0'
+gem 'redis', '~> 6.1'
 gem 'sprockets-rails'
 
 # Admin and Authentication
 gem 'devise', '~> 5.0'
-gem 'kaminari', '~> 1.3.0'
+gem 'kaminari', '~> 1.3.3'
 
 # Frontend
 gem 'sass-rails', '~> 6.0'
@@ -39,7 +39,7 @@ gem 'i18n', '~> 1.15' # Update this from 0.9.5
 
 # Keep specific versions for these
 gem 'browser', '6.2.0'
-gem 'geocoder', '1.8.6'
+gem 'geocoder', '1.8.7'
 gem 'figaro', '1.3.0'
 gem 'sendgrid', '1.2.4'
 gem 'mail'  # Remove version constraint
@@ -53,7 +53,7 @@ gem 'ffi', '~> 1.17.4'
 
 group :development, :test do
   gem 'byebug', '~> 13.0.0'
-  gem 'minitest', '~> 6.0'
+  gem 'minitest', '~> 6.1'
   gem 'minitest-mock' # minitest 6.x extracted Minitest::Mock into this gem
   gem 'rails-controller-testing'
 end
@@ -63,7 +63,7 @@ group :development do
   gem 'web-console', '~> 4.3'
 end
 
-gem 'json', '~> 3.1'
+gem 'json', '~> 3.2'
 gem 'csv'
 
 gem 'bootsnap', '>= 1.4.4', require: false
@@ -83,7 +83,7 @@ gem 'importmap-rails'
 gem "turbo-rails"
 
 gem 'httparty'
-gem 'aws-sdk-s3', '~> 1.235'
+gem 'aws-sdk-s3', '~> 1.246'
 
 # For company validation script
 gem 'ruby-openai'
@@ -91,11 +91,11 @@ gem 'parallel'
 
 gem 'dotenv'
 
-gem "ruby_llm", "~> 2.1.1"
+gem "ruby_llm", "~> 2.2.3"
 
 
 # MCP server for the Claude Tag curator connector
-gem "mcp", "~> 1.8"
+gem "mcp", "~> 1.13"
 gem "jwt", "~> 3.3"
 
 gem "solid_queue", "~> 1.7"
