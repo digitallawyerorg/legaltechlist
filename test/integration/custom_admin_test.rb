@@ -597,6 +597,41 @@ class CustomAdminTest < ActionDispatch::IntegrationTest
     assert_select "td", text: /New Atlas Candidate/
   end
 
+  # Both buttons below submit their form to a different address (formaction). With
+  # per-form CSRF tokens the form's token only matches its own action, so every such
+  # submit was refused as an "expired session". These run with forgery protection on,
+  # using the token the page actually renders.
+  test "process candidates submits with the token its upload page renders" do
+    sign_in admin_users(:one)
+    ActionController::Base.allow_forgery_protection = true
+
+    get upload_custom_admin_companies_csv_path
+    token = css_select("form input[name='authenticity_token']").first["value"]
+    file = Rack::Test::UploadedFile.new(Rails.root.join("test/fixtures/atlas_candidates.csv"), "text/csv")
+
+    assert_difference "PipelineRun.count", 1 do
+      post review_import_candidates_custom_admin_companies_csv_path, params: { authenticity_token: token, dump: { file: file } }
+    end
+    assert_redirected_to custom_admin_company_proposals_path
+    assert_no_match(/session had expired/, flash[:alert].to_s)
+  ensure
+    ActionController::Base.allow_forgery_protection = false
+  end
+
+  test "fill from url submits with the token its new-company page renders" do
+    sign_in admin_users(:one)
+    ActionController::Base.allow_forgery_protection = true
+
+    get new_custom_admin_company_path
+    token = css_select("form input[name='authenticity_token']").first["value"]
+
+    post fill_from_url_custom_admin_company_path, params: { authenticity_token: token, company: { name: "", main_url: "" } }
+    assert_redirected_to new_custom_admin_company_path
+    assert_match(/required/i, flash[:alert])
+  ensure
+    ActionController::Base.allow_forgery_protection = false
+  end
+
   test "candidate import review can queue absent candidates as editable proposals" do
     sign_in admin_users(:one)
     run = AtlasCandidateImportReviewService.call(file: Rails.root.join("test/fixtures/atlas_candidates.csv"), reviewer: "test@example.com", notes: "Queue proposals integration")

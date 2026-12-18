@@ -3,6 +3,13 @@ require "csv"
 module Admin
   class CompanyManagementController < BaseController
     include ReviewQueueContext
+
+    # "Process Candidates" on the upload page and "Fill from URL" on the company form
+    # submit their form to a different action through formaction. A per-form CSRF token
+    # is bound to the form's own action, so those submits were always refused as an
+    # expired session. These pages use the session-wide token instead; it is still
+    # checked on every submit.
+    self.per_form_csrf_tokens = false
     REVIEW_SIGNALS = {
       "missing_url" => "Missing URL",
       "weak_description" => "Weak description",
