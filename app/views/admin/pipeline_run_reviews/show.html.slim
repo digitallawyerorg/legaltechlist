@@ -8,9 +8,24 @@
     = link_to "Back to Pipeline Runs", custom_admin_pipeline_runs_path, class: "btn btn-outline-secondary"
 
 - if @pipeline_run.status.in?(%w[pending running])
-    meta http-equiv="refresh" content="5"
-    .alert.alert-info.mb-4
-        | Discovery is running in the background. This page refreshes every 5 seconds until results are ready.
+    - if @pipeline_run.run_type == AtlasCandidateImportReviewService::RUN_TYPE
+        - progress = @details["automation_progress"] || {}
+        meta http-equiv="refresh" content="15"
+        .alert.alert-info.mb-4.candidate-import-progress
+            - if @pipeline_run.status == "pending"
+                | Import of #{@details['source_filename'] || 'the CSV'} is queued and starts shortly.
+            - elsif progress.present?
+                | Importing #{@details['source_filename'] || 'the CSV'}: #{number_with_delimiter(progress['processed_rows'].to_i)} of #{number_with_delimiter(progress['total_rows'].to_i)} rows processed.
+            - else
+                | Importing #{@details['source_filename'] || 'the CSV'}: reading rows and checking for duplicates.
+            |  Each row is checked against the index and its website fetched, so large files take a while. This page refreshes every 15 seconds; you can leave it and come back.
+    - else
+        meta http-equiv="refresh" content="5"
+        .alert.alert-info.mb-4
+            | Discovery is running in the background. This page refreshes every 5 seconds until results are ready.
+- elsif @pipeline_run.status == "failed"
+    .alert.alert-danger.mb-4
+        | This run failed: #{@pipeline_run.error_message.presence || 'no error message was recorded'}.
 
 .row.g-3
     .col-lg-8

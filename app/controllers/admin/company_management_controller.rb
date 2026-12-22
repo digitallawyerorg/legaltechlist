@@ -155,11 +155,26 @@ module Admin
       redirect_to custom_admin_companies_path, notice: "CSV imported. Created: #{stats[:created]}, Updated: #{stats[:updated]}, Skipped: #{stats[:skipped]}, Errors: #{stats[:errors]}."
     end
 
+    # Queues the import and opens its run page, which follows progress. Running it in
+    # the request timed out after 30 seconds on Heroku while it carried on unseen.
     def review_import_candidates
-      run = CompanyCandidateImportService.call(file: params.require(:dump).require(:file), admin_user: current_admin_user, notes: "Triggered from custom CSV candidate import automation")
-      automation = run.details["automation"] || {}
+      file = params.require(:dump).require(:file)
+      if (active_run = active_candidate_import_run)
+        return redirect_to custom_admin_pipeline_run_path(active_run), alert: "A candidate import is already running. Wait for it to finish before starting another."
+      end
 
-      redirect_to custom_admin_company_proposals_path, notice: "Candidate import processed. Auto-drafted: #{automation['auto_drafted'].to_i}. Needs review: #{automation['needs_review'].to_i}. Duplicate review: #{automation['needs_duplicate_review'].to_i}."
+      filename = file.original_filename.presence || "candidates.csv"
+      run = PipelineRun.create!(
+        name: AtlasCandidateImportReviewService::RUN_NAME,
+        run_type: AtlasCandidateImportReviewService::RUN_TYPE,
+        agent_name: AtlasCandidateImportReviewService::AGENT_NAME,
+        status: "pending",
+        details: { "source_filename" => filename, "queued_by" => current_admin_user.email }
+      )
+      blob = ActiveStorage::Blob.create_and_upload!(io: file, filename: filename, content_type: "text/csv")
+      CandidateCsvImportJob.perform_later(run.id, blob.id, current_admin_user.id)
+
+      redirect_to custom_admin_pipeline_run_path(run), notice: "#{filename} is queued for import. It runs in the background; this page shows its progress."
     end
 
     def export
@@ -168,6 +183,14 @@ module Admin
     end
 
     private
+
+    # A run that has sat unfinished for a day is a dead job, not one to wait for.
+    def active_candidate_import_run
+      PipelineRun.where(run_type: AtlasCandidateImportReviewService::RUN_TYPE, status: %w[pending running])
+        .where(created_at: 1.day.ago..)
+        .order(created_at: :desc)
+        .first
+    end
 
     def company_filter_params
       params.permit(:q, :visibility, :category_id, :business_model_id, :target_client_id, :review_state, :review_signal, :updated_since, :sort)
