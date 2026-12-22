@@ -97,7 +97,7 @@ class AtlasCandidateImportReviewService
   def parsed_rows
     @parsed_rows ||= begin
       rows = []
-      csv = CSV.new(file_io, headers: true, encoding: "UTF-8")
+      csv = CSV.new(utf8_content, headers: true)
       csv.each_with_index do |row, index|
         if candidate_name(row).blank?
           skipped_rows << { "row_number" => index + 2, "reason" => "Missing organization name." }
@@ -116,6 +116,13 @@ class AtlasCandidateImportReviewService
 
   def candidate_name(row)
     row["Organization Name"].to_s.strip
+  end
+
+  # A browser upload arrives as a binary tempfile, so CSV would hand back ASCII-8BIT
+  # strings that break on the first accented name. Read it as UTF-8 instead, drop the
+  # byte-order mark some spreadsheet exports add, and replace any invalid bytes.
+  def utf8_content
+    file_io.read.force_encoding(Encoding::UTF_8).delete_prefix("\uFEFF").scrub("\uFFFD")
   end
 
   def file_io
