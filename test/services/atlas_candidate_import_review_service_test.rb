@@ -26,6 +26,23 @@ class AtlasCandidateImportReviewServiceTest < ActiveSupport::TestCase
     assert_equal "2", @run.details["candidates"].last["number_of_funding_rounds"]
   end
 
+  test "reads a browser upload with non-ASCII text as UTF-8" do
+    csv = File.read(Rails.root.join("test/fixtures/atlas_candidates.csv"), encoding: "UTF-8")
+      .sub("New full source description must not be copied.", "Plateforme d’accès au droit à São Paulo — München.")
+    tempfile = Tempfile.new([ "atlas", ".csv" ], binmode: true)
+    tempfile.write("\xEF\xBB\xBF".b + csv.b)
+    tempfile.flush
+    upload = Rack::Test::UploadedFile.new(tempfile.path, "text/csv", true)
+
+    run = AtlasCandidateImportReviewService.call(file: upload, reviewer: "test@example.com", limit: 10)
+
+    assert_equal "succeeded", run.status
+    assert_equal "Test Company One", run.details["candidates"].first["name"]
+    assert_equal Encoding::UTF_8, run.details["candidates"].first["name"].encoding
+  ensure
+    tempfile&.close!
+  end
+
   test "rejects limits above max limit" do
     error = assert_raises(ArgumentError) do
       AtlasCandidateImportReviewService.call(file: Rails.root.join("test/fixtures/atlas_candidates.csv"), limit: 1_001, max_limit: 1_000)
