@@ -2,6 +2,7 @@ require "csv"
 
 class AtlasCandidateImportReviewService
   RUN_TYPE = "atlas_candidate_import_review".freeze
+  RUN_NAME = "Atlas candidate import review".freeze
   AGENT_NAME = "AtlasCandidateImportReviewService".freeze
   DEFAULT_LIMIT = 100
   DEFAULT_MAX_LIMIT = 1_000
@@ -10,8 +11,12 @@ class AtlasCandidateImportReviewService
     new(**kwargs).call
   end
 
-  def initialize(file:, reviewer: nil, notes: nil, limit: DEFAULT_LIMIT, max_limit: DEFAULT_MAX_LIMIT)
+  # run: an already-created pending run to fill in (a queued background import).
+  # finish: false leaves the run "running" for a caller that has more work to do.
+  def initialize(file:, reviewer: nil, notes: nil, limit: DEFAULT_LIMIT, max_limit: DEFAULT_MAX_LIMIT, run: nil, finish: true)
     @file = file
+    @run = run
+    @finish = finish
     @reviewer = reviewer
     @notes = notes
     @limit = limit.to_i
@@ -20,18 +25,23 @@ class AtlasCandidateImportReviewService
 
   def call
     validate_options!
-    run = PipelineRun.create!(
-      name: "Atlas candidate import review",
+    run = @run || PipelineRun.create!(
+      name: RUN_NAME,
       run_type: RUN_TYPE,
       status: "pending",
       agent_name: AGENT_NAME
     )
 
     run.mark_running!
-    run.mark_succeeded!(records_processed: candidate_reviews.size, details: details_payload)
+    details = (run.details || {}).merge(details_payload)
+    if @finish
+      run.mark_succeeded!(records_processed: candidate_reviews.size, details: details)
+    else
+      run.update!(records_processed: candidate_reviews.size, details: details)
+    end
     run
   rescue StandardError => e
-    run&.mark_failed!(e.message, details: failure_payload(e))
+    run&.mark_failed!(e.message, details: (run.details || {}).merge(failure_payload(e)))
     raise
   ensure
     close_file_handle

@@ -576,13 +576,27 @@ class CustomAdminTest < ActionDispatch::IntegrationTest
     original_attributes = companies(:one).attributes.slice(*unchanged_fields)
 
     assert_difference "PipelineRun.count", 1 do
-      assert_difference "CompanyProposal.count", 2 do
+      assert_enqueued_with(job: CandidateCsvImportJob) do
         post review_import_candidates_custom_admin_companies_csv_path, params: { dump: { file: file } }
       end
     end
 
     run = PipelineRun.order(:created_at).last
-    assert_redirected_to custom_admin_company_proposals_path
+    assert_redirected_to custom_admin_pipeline_run_path(run)
+    assert_equal "pending", run.status
+    assert_equal "atlas_candidates.csv", run.details["source_filename"]
+
+    get custom_admin_pipeline_run_path(run)
+    assert_select ".candidate-import-progress", /queued/
+
+    assert_difference "CompanyProposal.count", 2 do
+      assert_difference "ActiveStorage::Blob.count", -1 do
+        perform_enqueued_jobs
+      end
+    end
+
+    run.reload
+    assert_equal "succeeded", run.status
     assert_equal "atlas_candidate_import_review", run.run_type
     assert_equal "candidate_import_review_no_public_writes", run.details["mode"]
     assert_equal 2, run.details["summary"]["reviewed_rows"]
@@ -595,6 +609,33 @@ class CustomAdminTest < ActionDispatch::IntegrationTest
     assert_select "h2", "Candidate Import Review"
     assert_select ".alert", /Source descriptions must not be copied/
     assert_select "td", text: /New Atlas Candidate/
+  end
+
+  test "candidate import refuses a second file while one is still running" do
+    sign_in admin_users(:one)
+    running = PipelineRun.create!(name: "Atlas candidate import review", run_type: "atlas_candidate_import_review", status: "running")
+    file = Rack::Test::UploadedFile.new(Rails.root.join("test/fixtures/atlas_candidates.csv"), "text/csv")
+
+    assert_no_difference "PipelineRun.count" do
+      assert_no_enqueued_jobs do
+        post review_import_candidates_custom_admin_companies_csv_path, params: { dump: { file: file } }
+      end
+    end
+    assert_redirected_to custom_admin_pipeline_run_path(running)
+    assert_match(/already running/, flash[:alert])
+  end
+
+  test "candidate import run page shows progress while running and the error when failed" do
+    sign_in admin_users(:one)
+    run = PipelineRun.create!(name: "Atlas candidate import review", run_type: "atlas_candidate_import_review", status: "running",
+      details: { "source_filename" => "big.csv", "automation_progress" => { "processed_rows" => 40, "total_rows" => 672 } })
+
+    get custom_admin_pipeline_run_path(run)
+    assert_select ".candidate-import-progress", /big\.csv: 40 of 672 rows processed/
+
+    run.mark_failed!("boom")
+    get custom_admin_pipeline_run_path(run)
+    assert_select ".alert-danger", /This run failed: boom/
   end
 
   # Both buttons below submit their form to a different address (formaction). With
@@ -612,7 +653,7 @@ class CustomAdminTest < ActionDispatch::IntegrationTest
     assert_difference "PipelineRun.count", 1 do
       post review_import_candidates_custom_admin_companies_csv_path, params: { authenticity_token: token, dump: { file: file } }
     end
-    assert_redirected_to custom_admin_company_proposals_path
+    assert_redirected_to custom_admin_pipeline_run_path(PipelineRun.order(:created_at).last)
     assert_no_match(/session had expired/, flash[:alert].to_s)
   ensure
     ActionController::Base.allow_forgery_protection = false

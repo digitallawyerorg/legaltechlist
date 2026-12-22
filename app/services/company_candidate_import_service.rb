@@ -1,6 +1,7 @@
 class CompanyCandidateImportService
   SOURCE = "legaltechatlas_csv".freeze
   DEFAULT_LIMIT = AtlasCandidateImportReviewService::DEFAULT_MAX_LIMIT
+  PROGRESS_EVERY = 10
   DUPLICATE_MERGE_FIELDS = %w[
     main_url
     location
@@ -24,18 +25,28 @@ class CompanyCandidateImportService
     new(**kwargs).call
   end
 
-  def initialize(file:, admin_user:, notes: nil, limit: DEFAULT_LIMIT)
+  def initialize(file:, admin_user:, notes: nil, limit: DEFAULT_LIMIT, run: nil)
     @file = file
     @admin_user = admin_user
     @notes = notes
     @limit = limit.to_i
+    @pending_run = run
   end
 
+  # The run stays "running" until every row is processed, recording progress as it
+  # goes, so its page shows how far a long import has got and when it is done.
   def call
-    @run = AtlasCandidateImportReviewService.call(file: file, reviewer: admin_user.email, notes: notes, limit: limit, max_limit: DEFAULT_LIMIT)
-    results = candidates.each_with_index.map { |candidate, index| process_candidate(candidate, index) }
-    @run.update!(details: @run.details.merge("automation" => automation_summary(results), "automation_results" => results))
+    @run = AtlasCandidateImportReviewService.call(file: file, reviewer: admin_user.email, notes: notes, limit: limit, max_limit: DEFAULT_LIMIT, run: @pending_run, finish: false)
+    results = candidates.each_with_index.map do |candidate, index|
+      result = process_candidate(candidate, index)
+      record_progress(index + 1) if ((index + 1) % PROGRESS_EVERY).zero?
+      result
+    end
+    @run.mark_succeeded!(details: @run.details.merge("automation" => automation_summary(results), "automation_results" => results))
     @run
+  rescue StandardError => e
+    @run.mark_failed!(e.message) if @run&.status == "running"
+    raise
   end
 
   private
@@ -44,6 +55,10 @@ class CompanyCandidateImportService
 
   def candidates
     @candidates ||= Array(run_details["candidates"])
+  end
+
+  def record_progress(processed)
+    @run.update!(details: @run.details.merge("automation_progress" => { "processed_rows" => processed, "total_rows" => candidates.size }))
   end
 
   def run_details
