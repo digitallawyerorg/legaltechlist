@@ -61,7 +61,7 @@ module Mcp
         client_id: params[:client_id],
         redirect_uri: params[:redirect_uri],
         code_challenge: params[:code_challenge],
-        subject: current_admin_user.id,
+        subject: current_admin_user,
         resource: resource,
         issuer: issuer
       )
@@ -86,7 +86,7 @@ module Mcp
       return token_error("invalid_grant", "redirect_uri mismatch") unless payload["ruri"] == params[:redirect_uri]
       return token_error("invalid_grant", "PKCE verification failed") unless Mcp::OauthTokens.pkce_matches?(params[:code_verifier], payload["cc"])
 
-      render_tokens(subject: payload["sub"], client_id: payload["cid"])
+      render_tokens(subject: Mcp::OauthTokens.subject_for(payload), client_id: payload["cid"])
     end
 
     def exchange_refresh_token
@@ -94,7 +94,7 @@ module Mcp
       return token_error("invalid_grant", "refresh token is invalid or expired") unless payload
       return token_error("invalid_grant", "client_id mismatch") if params[:client_id].present? && payload["cid"] != params[:client_id]
 
-      render_tokens(subject: payload["sub"], client_id: payload["cid"])
+      render_tokens(subject: Mcp::OauthTokens.subject_for(payload), client_id: payload["cid"])
     end
 
     def render_tokens(subject:, client_id:)

@@ -25,7 +25,8 @@ module Mcp
         "cid" => client_id,
         "ruri" => redirect_uri,
         "cc" => code_challenge,
-        "sub" => subject.to_s,
+        "sub" => subject.id.to_s,
+        "afp" => subject.token_fingerprint,
         "aud" => resource,
         "iss" => issuer,
         "exp" => now + CODE_TTL
@@ -35,7 +36,8 @@ module Mcp
     def issue_access(subject:, resource:, issuer:)
       encode(
         "typ" => "access",
-        "sub" => subject.to_s,
+        "sub" => subject.id.to_s,
+        "afp" => subject.token_fingerprint,
         "aud" => resource,
         "iss" => issuer,
         "scope" => SCOPE,
@@ -46,7 +48,8 @@ module Mcp
     def issue_refresh(subject:, client_id:, resource:, issuer:)
       encode(
         "typ" => "refresh",
-        "sub" => subject.to_s,
+        "sub" => subject.id.to_s,
+        "afp" => subject.token_fingerprint,
         "cid" => client_id,
         "aud" => resource,
         "iss" => issuer,
@@ -62,10 +65,20 @@ module Mcp
       return nil unless payload["typ"] == type
       return nil unless payload["iss"] == issuer
       return nil unless payload["aud"] == resource
+      return nil unless subject_for(payload)
 
       payload
     rescue JWT::DecodeError, Error
       nil
+    end
+
+    # The admin the token was issued to, or nil once that account is deleted, its
+    # password changes, or AdminUser::SESSION_EPOCH is bumped.
+    def subject_for(payload)
+      admin = AdminUser.find_by(id: payload["sub"])
+      return nil unless admin && payload["afp"].present?
+
+      admin if ActiveSupport::SecurityUtils.secure_compare(payload["afp"].to_s, admin.token_fingerprint)
     end
 
     def pkce_matches?(verifier, challenge)
