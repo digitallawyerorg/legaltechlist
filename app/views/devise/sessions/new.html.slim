@@ -13,7 +13,7 @@
                         = form_for(resource, as: resource_name, url: session_path(resource_name), html: { class: "admin-login-form" }) do |f|
                             .mb-3
                                 = f.label :email, class: "form-label fw-semibold"
-                                = f.email_field :email, autofocus: true, autocomplete: "email", class: "form-control form-control-lg", placeholder: "admin@example.com"
+                                = f.email_field :email, autofocus: true, autocomplete: "email", class: "form-control form-control-lg", placeholder: "you@example.org"
                             .mb-3
                                 = f.label :password, class: "form-label fw-semibold"
                                 = f.password_field :password, autocomplete: "current-password", class: "form-control form-control-lg", placeholder: "Password"

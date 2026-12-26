@@ -57,7 +57,7 @@ module Mcp
       return false unless payload
 
       # The token's subject is the admin who authorized the connector.
-      Mcp::Current.operator = AdminUser.find_by(id: payload["sub"])
+      Mcp::Current.operator = Mcp::OauthTokens.subject_for(payload)
       true
     end
 

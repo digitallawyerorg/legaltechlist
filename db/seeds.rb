@@ -17,6 +17,5 @@ BusinessModel.create([
   { name: "Other", description: "Revenue models that do not fit the categories above" }
 ])
 
-unless AdminUser.exists?(email: 'admin@example.com')
-  AdminUser.create!(email: 'admin@example.com', password: 'password', password_confirmation: 'password')
-end
+# No admin account is seeded. Create one with a password of your own:
+#   ADMIN_EMAIL=you@example.org ADMIN_PASSWORD=... bin/rails admin:create
